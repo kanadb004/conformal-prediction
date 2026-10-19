@@ -2,8 +2,8 @@ Frozen on 2026-10-20 at commit <pending merge sha>; no changes after real-data r
 
 # Pre-registration: Go/No-Go for Full-Data Conformal Prediction with Tabular Foundation Models
 
-Transcribed verbatim from `docs/planning/pilot-plan.md` (as of this commit) per
-`.claude/plans/pilot-implementation-handoff.md` issue #1.
+Transcribed verbatim from `docs/planning/pilot-plan.md` (as of this commit), per the
+pilot implementation handoff, issue #1.
 
 ## Pre-registered hypotheses and thresholds
 
