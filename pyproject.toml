@@ -11,9 +11,6 @@ dependencies = [
     "pandas",
     "scipy",
     "scikit-learn",
-    "torch",
-    "tabpfn",
-    "tabicl",
     "mapie>=1.0",
     "openml",
     "pyyaml",
@@ -22,6 +19,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Foundation-model backends: Colab-only (local machine is CPU-only and does
+# not install these). backends/tabpfn.py and backends/tabicl.py import-guard
+# against their absence.
+colab = ["torch", "tabpfn", "tabicl"]
 baselines = ["catboost", "lightgbm"]
 dev = ["pytest"]
 
@@ -34,3 +35,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-m 'not slow'"
+markers = [
+    "gpu: needs a Colab runtime",
+    "slow: the full-repeat variant of a test; skipped by default",
+]
