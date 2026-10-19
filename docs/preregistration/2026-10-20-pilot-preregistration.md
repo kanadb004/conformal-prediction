@@ -1,4 +1,4 @@
-Frozen on 2026-10-20 at commit <pending merge sha>; no changes after real-data runs begin.
+Frozen on 2026-10-20 at commit f5e38fbab795c11937f12ff463b3245e3a404ec4; no changes after real-data runs begin.
 
 # Pre-registration: Go/No-Go for Full-Data Conformal Prediction with Tabular Foundation Models
 
