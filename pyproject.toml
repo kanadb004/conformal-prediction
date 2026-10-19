@@ -1,0 +1,36 @@
+[project]
+name = "tfmcp"
+version = "0.1.0"
+description = "Training-free full-data conformal prediction (jackknife+, CV+, full CP) with tabular foundation models"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Kanad Bhattacharya" }]
+# Versions are pinned after the first Colab install (see docs/environment.md).
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "scikit-learn",
+    "torch",
+    "tabpfn",
+    "tabicl",
+    "mapie>=1.0",
+    "openml",
+    "pyyaml",
+    "tqdm",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+baselines = ["catboost", "lightgbm"]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

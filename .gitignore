@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Data and model artefacts (re-downloadable / regenerable)
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+checkpoints/
+*.ckpt
+*.pt
+
+# Raw per-run outputs (large); tables and figures are tracked
+results/runs/*
+!results/runs/.gitkeep
+
+# Secrets
+.env
+*.token
+
+# Local tooling
+.vscode/
+.idea/
+.DS_Store
