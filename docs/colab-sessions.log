@@ -1,0 +1,3 @@
+# Colab session log (tracked; colab-usage-policy.md section 5)
+# date | session name | hardware | commit | chunk ids | start-end | usage before | usage after | outcome
+2026-10-20 | pilot-smoke | CPU | b6ce1d0f907732c265cac0241d8339dca88facd9 | smoke | 2026-10-20T03:30:15Z-2026-10-20T09:20:00Z | balance 0.00/rate 0.00/hr | balance 0.00/rate 0.00/hr | FAILED: remote pytest exec hung (colab exec --timeout not honored by local client or kernel); local client processes killed (SIGKILL), session force-stopped via colab stop, confirmed gone; transient post-stop usage anomaly (rate 0.08/hr, 1 active assignment with no session listed) cleared on recheck
