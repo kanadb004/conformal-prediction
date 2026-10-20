@@ -11,8 +11,9 @@ API confirmed by reading the installed ``tabpfn==9.2.0`` source
   int is never overridden. No separate "disable subsampling" flag exists:
   the package does not subsample context rows by default (``SUBSAMPLE_SAMPLES``
   in ``inference_config`` is ``None`` unless set), so nothing to disable.
-- ``TabPFNClassifier.create_default_for_version(ModelVersion.V3_5)`` (and
-  ``.V2`` for the symmetry audit) selects the checkpoint; ``model_path="auto"``
+- ``TabPFNClassifier.create_default_for_version(ModelVersion("v3.5"))`` (and
+  ``ModelVersion("v2")`` for the symmetry audit) selects the checkpoint;
+  ``model_path="auto"``
   on the plain constructor would instead resolve to whatever the installed
   package calls its current default, which may silently drift across
   versions, so the wrapper always names the version explicitly.
@@ -24,12 +25,14 @@ API confirmed by reading the installed ``tabpfn==9.2.0`` source
   positional-id terms): the pilot plan's own pre-agreed contingency applies
   ("report the default-pipeline audit only for that model").
 
-**Known limitation, unverified as of issue #5:** actually calling ``.fit()``
-downloads model weights gated behind a Prior Labs license acceptance and a
-``TABPFN_TOKEN`` (from https://ux.priorlabs.ai, distinct from ``HF_TOKEN``).
-Without that token this module is correct by source inspection only; no
-``fit_predict`` call has been empirically run. Do not treat the acceptance
-checks in issue #5 as passed for this backend until a live run confirms it.
+Calling ``.fit()`` downloads model weights gated behind a Prior Labs license
+acceptance and a ``TABPFN_TOKEN`` (from https://ux.priorlabs.ai, distinct
+from ``HF_TOKEN``); once that token is in ``.env``, ``fit_predict`` works --
+verified live on a Colab CPU session (issue #5): real TabPFN-3.5 weights
+downloaded and fit, correct shapes, probabilities summing to 1, monotone
+quantiles. Two bugs were found and fixed on the way: ``ModelVersion`` lives
+in ``tabpfn.constants``, not top-level ``tabpfn``; and its enum values are
+dotted strings (``"v3.5"``, ``"v2"``), not ``"v3_5"``.
 """
 from __future__ import annotations
 
@@ -50,7 +53,8 @@ def _get_model(task: str, version: str, device: str, n_estimators):
     if key in _MODEL_CACHE:
         return _MODEL_CACHE[key]
 
-    from tabpfn import ModelVersion, TabPFNClassifier, TabPFNRegressor
+    from tabpfn import TabPFNClassifier, TabPFNRegressor
+    from tabpfn.constants import ModelVersion
 
     cls = TabPFNClassifier if task == "classification" else TabPFNRegressor
     overrides: Dict[str, Any] = {"device": device}
@@ -67,7 +71,7 @@ class TabPFNAlgorithm(Algorithm):
     def __init__(
         self,
         task: str,
-        model_version: str = "v3_5",
+        model_version: str = "v3.5",
         device: str = "cpu",
         n_estimators=None,
         **kw,

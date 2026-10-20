@@ -65,11 +65,14 @@ issue #6's timing run.
   whole package turned up nothing beyond unrelated Python-`inspect`-module hits). The
   pilot plan's own pre-agreed contingency applies: report the default-pipeline symmetry
   audit only for TabPFN v2; H3 still runs on TabPFN-3.5 and TabICLv2.
-- **Blocker, unresolved as of this entry:** `.fit()` requires a one-time license
-  acceptance and a `TABPFN_TOKEN` from `https://ux.priorlabs.ai` (Licenses tab, then
-  Account page for the API key) -- **not** `HF_TOKEN`, which is what the handoff doc
-  assumed. No live `fit_predict` call has been run yet; `backends/tabpfn.py` is correct by
-  source inspection only, pending a `TABPFN_TOKEN` in `.env`.
+- `.fit()` requires a one-time license acceptance and a `TABPFN_TOKEN` from
+  `https://ux.priorlabs.ai` (Licenses tab, then Account page for the API key) --
+  **not** `HF_TOKEN`, which is what the handoff doc assumed. Resolved: the user
+  accepted the TabPFN-3.5 license and added `TABPFN_TOKEN` to `.env`. Live-verified on
+  the `tfm-verify` CPU session: real weights downloaded, `fit_predict` correct for both
+  tasks (shapes, probabilities summing to 1, monotone quantiles). Two bugs were found
+  and fixed along the way: `ModelVersion` lives in `tabpfn.constants`, not top-level
+  `tabpfn`; and its enum values are dotted strings (`"v3.5"`, `"v2"`), not `"v3_5"`.
 
 **TabICL (checkpoint `tabicl-classifier-v2-20260212.ckpt` / `tabicl-regressor-v2-20260212.ckpt`,
 already "TabICLv2" per the plan):**
