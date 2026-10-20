@@ -1,0 +1,60 @@
+# Pre-registered pilot grid (docs/preregistration, docs/planning/pilot-plan.md),
+# with the budget-rule cuts issue #6 found necessary (validation-report.md:
+# worst warm pass = 1.045s/pass on T4, above the 1.0s threshold):
+#   - ICJ+ (jackknife+) is skipped above `icj_plus_max_n`.
+#   - Full CP's test set is cut from 40 to `full_cp.m_test_points` = 20.
+# No other cut is applied yet (the overshoot was small).
+#
+# Pass-count note (validation-report.md, flagged for this file's chunk-time
+# estimates): the pre-registration assumed CV+ K=10 also serves cross-
+# conformal CQR "for free". In this codebase cv_plus_regression and
+# cross_cqr_regression each call fit_predict independently, and every method
+# function takes a single alpha and re-fits from scratch per call (no
+# cross-alpha pass sharing either, since residual/LAC/CQR/APS post-process a
+# fresh fit_predict call each time they are invoked). runner.py's chunk-time
+# estimates multiply by `len(alpha_levels)` to reflect this real cost; see
+# runner.count_passes_main / count_passes_full_cp. This is a planning note,
+# not a methods.py change (per the handoff doc: match the plan's formulas,
+# do not improve the method).
+
+models:
+  - tabpfn # TabPFN-3.5, primary
+  - tabicl # TabICLv2, robustness
+
+alpha_levels: [0.05, 0.10, 0.20]
+
+n_levels: [50, 100, 200]
+
+repeats_by_n:
+  50: 20
+  100: 10
+  200: 10
+
+# Calibration fraction for the split-CP pool: 80/20, 70/30, 50/50.
+split_ratios: [0.2, 0.3, 0.5]
+
+# Full-data pool: CV+ at K=5 (secondary) and K=10 (primary, also feeds
+# cross-conformal CQR for regression).
+cv_k_levels: [5, 10]
+cross_cqr_k: 10
+
+# Budget-rule cut (#6): ICJ+ runs only at n <= this.
+icj_plus_max_n: 100
+
+# Full CP (classification only), its own repeat pool per the plan.
+full_cp:
+  n_levels: [50, 100]
+  repeats: 10
+  m_test_points: 20 # budget-rule cut from 40 (#6)
+
+# Test set size shared by every repeat (data.split's max_test).
+max_test_rows: 500
+
+# Chunking: a chunk is one (dataset, model, n) cell (or its full-CP
+# counterpart), split further by repeat range so each piece stays under
+# this many minutes of T4 time, using #6's measured seconds-per-pass
+# (results/tables/timing.json).
+chunk_minutes_budget: 45
+
+datasets_config: configs/datasets.yaml
+timing_table: results/tables/timing.json
