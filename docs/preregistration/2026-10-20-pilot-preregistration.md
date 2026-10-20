@@ -1,5 +1,12 @@
 Frozen on 2026-10-20 at commit f5e38fbab795c11937f12ff463b3245e3a404ec4; no changes after real-data runs begin.
 
+**Amendment, 2026-10-20 (before any real-data run; issue #5, API discovery):** the primary
+model is changed from TabPFN-3 to TabPFN-3.5, at the user's explicit direction, because
+TabPFN-3.5 superseded TabPFN-3 as Prior Labs' current release after this plan and
+pre-registration were written. Every "TabPFN-3" reference below that names the primary
+model is updated to "TabPFN-3.5" accordingly. No other hypothesis, threshold, or grid
+cell changes; the H3 symmetry audit's "TabPFN v2" leg is unaffected by this amendment.
+
 # Pre-registration: Go/No-Go for Full-Data Conformal Prediction with Tabular Foundation Models
 
 Transcribed verbatim from `docs/planning/pilot-plan.md` (as of this commit), per the
@@ -11,7 +18,7 @@ Two hypotheses gate the decision (H1, H2); two shape how the paper is framed (H3
 
 | ID | Hypothesis | Measured by | Threshold | Role |
 | --- | --- | --- | --- | --- |
-| H1 | Full-data CP is materially more efficient than split CP at small n | Relative reduction R = 1 − (metric of best full-data method) / (metric of best split variant), pools as in the grid below; metric = mean interval width (regression) or excess set size (classification) | Median R over repeats ≥ 0.10 on ≥ 3 of 4 datasets of a task type, at n = 50 or n = 100, TabPFN-3, α = 0.10 | **Gate** |
+| H1 | Full-data CP is materially more efficient than split CP at small n | Relative reduction R = 1 − (metric of best full-data method) / (metric of best split variant), pools as in the grid below; metric = mean interval width (regression) or excess set size (classification) | Median R over repeats ≥ 0.10 on ≥ 3 of 4 datasets of a task type, at n = 50 or n = 100, TabPFN-3.5, α = 0.10 | **Gate** |
 | H2 | All methods are valid in practice | Mean coverage over repeats, per dataset, n and method | ≥ 1 − α − 0.02 on ≥ 7 of 8 datasets; synthetic tests within their binomial 95% interval | **Gate** |
 | H3 | The default package pipeline is not row-symmetric across leave-one-out calls, and the fixes make it so | Set-membership flip rate and largest probability change across 20 row permutations, default versus fixed pipeline | Material if flip rate ≥ 1% of test points or largest change ≥ 0.01 by default, and ≤ 1e-5 after fixes | Framing: GO-strong versus GO-efficiency |
 | H4 | Naive full CP is inefficient because the model echoes a planted label | Mean predicted probability of a *wrong* planted label at the test point; full-CP versus ICJ+ excess set size | Confirmed if that probability ≥ 0.5 on average and full-CP excess size ≥ 2× that of ICJ+ | Framing: a mechanistic finding either way |
@@ -26,7 +33,7 @@ The grid crosses 2 main models × 3 sample sizes × 3 miscoverage levels × 8 da
 
 | Factor | Levels | Notes |
 | --- | --- | --- |
-| Models | TabPFN-3 (default checkpoint, primary); TabICLv2 (default v2 checkpoint, robustness); TabPFN v2 (symmetry audit only) | TabPFN v2 is included because its row signature can be switched on and off |
+| Models | TabPFN-3.5 (default checkpoint, primary); TabICLv2 (default v2 checkpoint, robustness); TabPFN v2 (symmetry audit only) | TabPFN v2 is included because its row signature can be switched on and off |
 | Split CP (the competitor pool) | 80/20, 70/30, 50/50 context/calibration; each with residual or LAC scores, plus split CQR on the TFM's own quantiles for regression | "Best split" = the best of this pool per dataset and n, which gives split CP every advantage |
 | Full-data CP (the challenger pool) | ICJ+ (jackknife+); CV+ with K = 5 and 10; cross-conformal CQR with K = 10 (regression); full CP (classification only) | Primary contrast uses the best of ICJ+, CV+ K = 10 and cross-conformal CQR |
 | Classification scores | LAC (primary, smallest sets); APS (secondary) | CV+ for classification follows Romano et al. (2020) |
@@ -58,7 +65,7 @@ Eight public OpenML tasks: four multiclass (4-10 classes) and four regression, e
 - Regression: y = sin(x₁) + x₂² + heteroscedastic Gaussian noise, 5 features, with 5,000 test rows so true coverage is pinned to within about ±0.8 points.
 - Classification: 5 classes from a known multinomial-logistic model, 5 features, 5,000 test rows.
 
-**Contamination:** TabPFN-3 and TabICLv2 are both pretrained on synthetic data, so pretraining leakage from these OpenML tasks is not a concern.
+**Contamination:** TabPFN-3.5 and TabICLv2 are both pretrained on synthetic data, so pretraining leakage from these OpenML tasks is not a concern.
 
 ## Metrics and analysis
 
@@ -122,13 +129,13 @@ Each contingency is decided now, so nothing during the pilot depends on seeing r
 | Risk | Early sign | Pre-agreed response |
 | --- | --- | --- |
 | A package does not expose seed control, quantile output or a way to turn off subsampling | Day 1 wrapper build | Use whichever model allows it as primary (TabICLv2 is fully open); report the limitation |
-| TabPFN v2 row signature cannot be switched off from the package | Day 2 audit | Report the default-pipeline audit only for that model; H3 still runs on TabPFN-3 and TabICLv2 |
+| TabPFN v2 row signature cannot be switched off from the package | Day 2 audit | Report the default-pipeline audit only for that model; H3 still runs on TabPFN-3.5 and TabICLv2 |
 | Classes vanish from CV+ folds (LED has about 5 rows per class at n = 50) | Day 3 fold logs | Stratified folds; K = 5 for LED at n = 50; count affected folds |
 | GPU runs out of memory with batched queries | Day 1 timing run | Split test queries into smaller batches; the pass count is unchanged |
 | Per-pass time above 1 s | Day 1 timing run | Cut ICJ+ to n ≤ 100 and full CP to 20 test points |
 | Borderline H1 result (median R between 0.05 and 0.10) | Day 5 | One pre-specified extension only: 10 more repeats on the borderline datasets at n = 50 and 100, then decide; no further extensions |
 | Schedule slips | Any day | Drop α = 0.05 and 0.20, then n = 200; never drop n = 50 or 100 |
-| Licence conflict | Day 0 | The TabPFN-3 licence permits research and internal evaluation but not commercial use; check with your institution if the work is industry-funded |
+| Licence conflict | Day 0 | The TabPFN-3.5 licence permits research and internal evaluation but not commercial use; check with your institution if the work is industry-funded |
 
 ## Compute budget
 
@@ -153,6 +160,6 @@ Runs = 8 datasets × 2 models × (20 repeats at n = 50 + 10 at n = 100 + 10 at n
 | 0.3 | 10.4 |
 | 1.0 | 34.8 |
 
-For scale, Biloš et al. measured about 1 s for a cold single-query TabPFNv2 call on an H100; warm, batched calls should be faster, and TabPFN-3 is reported up to 20× faster than TabPFN-2.5. **If the timing run shows more than 1 s per pass:** cut ICJ+ to n ≤ 100 and full CP to 20 test points, which roughly halves the total.
+For scale, Biloš et al. measured about 1 s for a cold single-query TabPFNv2 call on an H100; warm, batched calls should be faster, and TabPFN-3 was reported up to 20× faster than TabPFN-2.5 (this comparison predates the amendment above and is background only; the day-1 timing run measures TabPFN-3.5 directly). **If the timing run shows more than 1 s per pass:** cut ICJ+ to n ≤ 100 and full CP to 20 test points, which roughly halves the total.
 
 The full-CP test set was cut from 50 to 40 points and restricted to n = 50 and 100, because full CP otherwise dominates the budget.
