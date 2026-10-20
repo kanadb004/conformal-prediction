@@ -1,0 +1,248 @@
+"""Issue #8: best-of-pool, paired R_r, bootstrap CIs, and the H1/H2 decision
+inputs, over result rows shaped like ``runner.run_main_repeat``'s output.
+
+Every function here takes rows already narrowed to one (dataset, n, model,
+alpha) cell unless noted otherwise -- the grid-level grouping (across
+datasets, n, alpha) lives in the H1/H2 helpers and in ``decide_outcome``.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+from scipy.stats import wilcoxon
+
+EFFICIENCY_METRIC = {"regression": "mean_width", "classification": "mean_excess_size"}
+
+PRIMARY_MODEL = "tabpfn"
+PRIMARY_ALPHA = 0.10
+H1_N_LEVELS = (50, 100)
+H1_THRESHOLD = 0.10
+H1_BORDERLINE_LO = 0.05
+H1_MIN_FRACTION = 3 / 4  # ">=3 of 4 datasets of a task type"
+H2_COVERAGE_SLACK = 0.02
+H2_MIN_FRACTION = 7 / 8  # ">=7 of 8 datasets"
+
+_VARIANT_KEY_COLS = ["method", "score", "split_ratio", "cv_k"]
+
+
+# ---------------------------------------------------------------------------
+# Best-of-pool and paired R_r
+# ---------------------------------------------------------------------------
+
+
+def select_pool(df: pd.DataFrame, task: str, pool: str) -> pd.DataFrame:
+    """Rows belonging to the split pool or the full-data pool, pre-registered:
+
+    split pool = 3 ratios x scores (+ split CQR for regression);
+    full-data pool = ICJ+, CV+ K=10, cross-conformal CQR (regression) or
+    ICJ+, CV+ K=10 (classification -- full CP is its own separate pool,
+    evaluated on a different test set, and feeds H4 rather than H1).
+    """
+    if pool == "split":
+        return df[df["method"] == "split"]
+    if pool == "full":
+        is_icj = df["method"] == "jackknife_plus"
+        is_cv10 = (df["method"] == "cv_plus") & (df["cv_k"] == 10)
+        if task == "regression":
+            mask = is_icj | is_cv10 | (df["method"] == "cross_cqr")
+        else:
+            mask = is_icj | is_cv10
+        return df[mask]
+    raise ValueError(f"unknown pool {pool!r}")
+
+
+def _variant_mask(sub: pd.DataFrame, key: tuple) -> pd.Series:
+    mask = pd.Series(True, index=sub.index)
+    for col, val in zip(_VARIANT_KEY_COLS, key):
+        if pd.isna(val):
+            mask &= sub[col].isna()
+        else:
+            mask &= sub[col] == val
+    return mask
+
+
+def best_variant_per_repeat(df: pd.DataFrame, task: str, pool: str) -> pd.Series:
+    """Metric values indexed by repeat for the pool's best variant (lowest
+    median metric over repeats), for rows already narrowed to one
+    (dataset, n, model, alpha) cell.
+    """
+    metric = EFFICIENCY_METRIC[task]
+    sub = select_pool(df, task, pool)
+    if sub.empty:
+        raise ValueError(f"empty {pool!r} pool for task {task!r}")
+    medians = sub.groupby(_VARIANT_KEY_COLS, dropna=False)[metric].median()
+    best_key = medians.idxmin()
+    best = sub[_variant_mask(sub, best_key)]
+    return best.set_index("repeat")[metric]
+
+
+def paired_R_per_repeat(df: pd.DataFrame, task: str) -> pd.Series:
+    """R_r = 1 - M_r(best full-data) / M_r(best split), per repeat, for rows
+    already narrowed to one (dataset, n, model, alpha) cell. Both arms use
+    the same repeat's subsample and test rows, so this is a paired series.
+    """
+    split_vals = best_variant_per_repeat(df, task, "split")
+    full_vals = best_variant_per_repeat(df, task, "full")
+    repeats = sorted(set(split_vals.index) & set(full_vals.index))
+    if not repeats:
+        raise ValueError("no repeats shared between the split and full-data pools")
+    split_vals = split_vals.loc[repeats]
+    full_vals = full_vals.loc[repeats]
+    return 1 - full_vals / split_vals
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap CIs
+# ---------------------------------------------------------------------------
+
+
+def bootstrap_ci(
+    values, statistic=np.median, n_resamples: int = 2000, seed: int = 0, alpha: float = 0.05,
+) -> tuple:
+    """A 2,000-resample bootstrap CI (resampling over repeats, with
+    replacement), per the plan's "2,000 bootstrap resamples of repeats"."""
+    values = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    n = len(values)
+    boots = np.empty(n_resamples)
+    for b in range(n_resamples):
+        sample = values[rng.integers(0, n, size=n)]
+        boots[b] = statistic(sample)
+    lo, hi = np.percentile(boots, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return float(lo), float(hi)
+
+
+def median_R_with_ci(df: pd.DataFrame, task: str, n_resamples: int = 2000, seed: int = 0) -> dict:
+    R = paired_R_per_repeat(df, task)
+    lo, hi = bootstrap_ci(R.values, np.median, n_resamples, seed)
+    return {"median_R": float(np.median(R.values)), "ci_lo": lo, "ci_hi": hi, "n_repeats": len(R), "R": R}
+
+
+def mean_coverage_with_ci(coverage: pd.Series, n_resamples: int = 2000, seed: int = 0) -> dict:
+    vals = coverage.dropna().to_numpy(dtype=float)
+    lo, hi = bootstrap_ci(vals, np.mean, n_resamples, seed)
+    return {"mean_coverage": float(np.mean(vals)), "ci_lo": lo, "ci_hi": hi, "n": len(vals)}
+
+
+def wilcoxon_description(R: pd.Series) -> dict:
+    """Paired Wilcoxon signed-rank test on R_r, reported as description only
+    -- never used for the decision (the plan's explicit instruction)."""
+    try:
+        stat, p = wilcoxon(R.to_numpy(dtype=float))
+        return {"statistic": float(stat), "p_value": float(p)}
+    except ValueError:
+        return {"statistic": None, "p_value": None}
+
+
+# ---------------------------------------------------------------------------
+# H2 (validity)
+# ---------------------------------------------------------------------------
+
+
+def h2_outcome(df_all: pd.DataFrame, slack: float = H2_COVERAGE_SLACK, min_fraction: float = H2_MIN_FRACTION) -> dict:
+    """Mean coverage >= 1 - alpha - slack, per dataset/n/method/alpha. A
+    dataset fails H2 if any of its cells misses the threshold."""
+    failing: List[str] = []
+    for dataset, group in df_all.groupby("dataset"):
+        ok = True
+        for (_, alpha), sub in group.groupby(["n", "alpha"]):
+            cov = sub["coverage"].dropna()
+            if cov.empty:
+                continue
+            if cov.mean() < 1 - alpha - slack:
+                ok = False
+        if not ok:
+            failing.append(dataset)
+    datasets = df_all["dataset"].unique()
+    n_datasets = len(datasets)
+    passed = n_datasets > 0 and (n_datasets - len(failing)) / n_datasets >= min_fraction
+    return {"failing_datasets": failing, "n_datasets": n_datasets, "passed": passed}
+
+
+# ---------------------------------------------------------------------------
+# H1 (efficiency)
+# ---------------------------------------------------------------------------
+
+
+def h1_dataset_results(
+    df_all: pd.DataFrame, model: str = PRIMARY_MODEL, alpha: float = PRIMARY_ALPHA,
+    n_levels: tuple = H1_N_LEVELS, n_resamples: int = 2000, seed: int = 0,
+) -> Dict[str, dict]:
+    """Per dataset, the best (largest) median R over n in ``n_levels`` --
+    the plan's "at n = 50 or n = 100" -- at the primary model and alpha."""
+    out: Dict[str, dict] = {}
+    for (dataset, task), group in df_all.groupby(["dataset", "task"]):
+        best: Optional[dict] = None
+        for n in n_levels:
+            cell = group[(group["model"] == model) & (group["alpha"] == alpha) & (group["n"] == n)]
+            if cell.empty:
+                continue
+            res = median_R_with_ci(cell, task, n_resamples=n_resamples, seed=seed)
+            if best is None or res["median_R"] > best["median_R"]:
+                best = {**res, "n": n}
+        out[dataset] = {"task": task, **(best or {"median_R": None})}
+    return out
+
+
+def h1_outcome(
+    dataset_results: Dict[str, dict], threshold: float = H1_THRESHOLD,
+    borderline_lo: float = H1_BORDERLINE_LO, min_fraction: float = H1_MIN_FRACTION,
+) -> dict:
+    by_task: Dict[str, List[tuple]] = {}
+    for dataset, res in dataset_results.items():
+        by_task.setdefault(res["task"], []).append((dataset, res["median_R"]))
+
+    task_pass: Dict[str, bool] = {}
+    borderline: List[str] = []
+    for task, items in by_task.items():
+        n_pass = sum(1 for _, r in items if r is not None and r >= threshold)
+        task_pass[task] = len(items) > 0 and n_pass / len(items) >= min_fraction
+        for dataset, r in items:
+            if r is not None and borderline_lo <= r < threshold:
+                borderline.append(dataset)
+
+    passing_tasks = sorted(t for t, ok in task_pass.items() if ok)
+    return {"task_pass": task_pass, "passing_tasks": passing_tasks, "borderline_datasets": sorted(borderline)}
+
+
+# ---------------------------------------------------------------------------
+# Mechanical decision rule: correctness -> H2 -> H1
+# ---------------------------------------------------------------------------
+
+
+def decide_outcome(
+    df_all: pd.DataFrame, h3_summary: Optional[dict] = None,
+    model: str = PRIMARY_MODEL, alpha: float = PRIMARY_ALPHA,
+) -> dict:
+    """Applies the pre-registered decision rule in its fixed order
+    (correctness is assumed already checked by tests 1-5 before this runs
+    on real results, per the handoff doc's rule 6): validity (H2) gates
+    first, then efficiency (H1); H3 only decides the GO framing."""
+    h2 = h2_outcome(df_all)
+    if not h2["passed"]:
+        return {
+            "outcome": "STOP",
+            "reason": f"H2 validity failed: coverage shortfall on {h2['failing_datasets']}",
+            "scope": [], "borderline": [], "h2": h2, "h1": None,
+        }
+
+    dataset_results = h1_dataset_results(df_all, model=model, alpha=alpha)
+    h1 = h1_outcome(dataset_results)
+    if not h1["passing_tasks"]:
+        return {
+            "outcome": "PIVOT",
+            "reason": "H1 efficiency threshold not met for any task type",
+            "scope": [], "borderline": h1["borderline_datasets"], "h2": h2, "h1": h1,
+        }
+
+    symmetry_material = bool(h3_summary and h3_summary.get("material_asymmetry"))
+    outcome = "GO-strong" if symmetry_material else "GO-efficiency"
+    return {
+        "outcome": outcome,
+        "reason": f"H1 efficiency threshold met for {h1['passing_tasks']}",
+        "scope": h1["passing_tasks"],
+        "borderline": h1["borderline_datasets"],
+        "h2": h2, "h1": h1,
+    }
