@@ -32,18 +32,24 @@ openml 0.15.1, matplotlib 3.11.2, pytest 9.1.1.
 Code moves to Colab via `scripts/colab/ship.sh` (`git archive` + `colab upload`), never a
 `git clone` -- no GitHub token lives on the VM (colab-usage-policy.md section 2).
 
-## Remote (Google Colab, CPU runtime so far; GPU not yet used)
+## Remote (Google Colab; CPU for issue #5, T4 for issue #6)
 
-Recorded 2026-10-20 from the `tfm-discovery` CPU session (issue #5 API discovery; see
-`docs/colab-sessions.log`). GPU model/CUDA/seconds-per-pass are still to be recorded, in
-issue #6's timing run.
+Recorded 2026-10-20 from the `tfm-discovery` CPU session (issue #5 API discovery) and
+the T4 validation sessions (issue #6: one CLI session, `t4-validate`, preempted
+mid-run by free-tier reclamation; the rest via the manually-run
+`notebooks/t4_validation.ipynb`; see `docs/colab-sessions.log`).
 
 | Package | Version | Notes |
 | --- | --- | --- |
 | Python | 3.13.16 | Colab's default runtime |
-| torch | 2.11.0+cpu | CPU build on this session; a GPU session will install the CUDA build |
+| torch | 2.11.0+cu130 | CUDA build on the T4 sessions; CPU build (`2.11.0+cpu`) on the #5 CPU session |
 | tabpfn | 9.2.0 | see below |
 | tabicl | (no `__version__` attribute found; pinned by `checkpoint_version` instead) | see below |
+
+**GPU:** Tesla T4, 15360 MiB, CUDA 13.0. Warm per-pass seconds (query batch
+501): TabPFN-3.5 ~0.86-1.05s depending on n and task; TabICLv2 ~0.56-0.62s.
+Full numbers and the resulting budget-rule decision are in
+`docs/memos/validation-report.md` and `results/tables/timing.json`.
 
 **TabPFN (`tabpfn==9.2.0`):**
 
@@ -73,6 +79,10 @@ issue #6's timing run.
   tasks (shapes, probabilities summing to 1, monotone quantiles). Two bugs were found
   and fixed along the way: `ModelVersion` lives in `tabpfn.constants`, not top-level
   `tabpfn`; and its enum values are dotted strings (`"v3.5"`, `"v2"`), not `"v3_5"`.
+  **Resolved in issue #6** (deferred from #5): the same `TABPFN_TOKEN` also authorizes
+  `ModelVersion("v2")` -- no separate license acceptance was needed for plain TabPFN v2.
+  Live-verified on the T4 symmetry audit: all `ModelVersion("v2")` calls succeeded with
+  no license error.
 
 **TabICL (checkpoint `tabicl-classifier-v2-20260212.ckpt` / `tabicl-regressor-v2-20260212.ckpt`,
 already "TabICLv2" per the plan):**

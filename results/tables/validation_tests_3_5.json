@@ -1,0 +1,46 @@
+{
+  "backend": "tabpfn",
+  "device": "cuda",
+  "test_3": {
+    "passed": false,
+    "failures": [
+      "regression split_cqr_0.2: mean=0.9346 CI=[0.9107,0.9585] excludes 0.9000"
+    ],
+    "regression": {
+      "split_residual_0.2": 0.9136,
+      "split_cqr_0.2": 0.9346,
+      "split_residual_0.3": 0.9046000000000001,
+      "split_cqr_0.3": 0.9177,
+      "split_residual_0.5": 0.8953,
+      "split_cqr_0.5": 0.9010000000000001,
+      "jkp": 0.9050999999999998,
+      "cvp_5": 0.9167000000000002,
+      "cvp_10": 0.9098,
+      "cross_cqr_10": 0.9104000000000001
+    },
+    "classification": {
+      "split_lac_0.2": 0.9181999999999999,
+      "split_aps_0.2": 0.9090999999999999,
+      "split_lac_0.3": 0.9073,
+      "split_aps_0.3": 0.9178000000000001,
+      "split_lac_0.5": 0.9016,
+      "split_aps_0.5": 0.9128000000000001,
+      "jkp": 0.9022,
+      "cvp_5": 0.9135000000000002,
+      "cvp_10": 0.9028
+    }
+  },
+  "test_4": {
+    "passed": true,
+    "max_diff": 0.0,
+    "regression_diff": 0.0,
+    "classification_diff": 0.0
+  },
+  "test_5": {
+    "passed": true,
+    "max_diff": 0.0,
+    "regression_diff": 0.0,
+    "classification_diff": 0.0
+  },
+  "wall_seconds": 4572.479789018631
+}
