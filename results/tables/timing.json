@@ -1,0 +1,143 @@
+{
+  "device": "cuda",
+  "rows": [
+    {
+      "backend": "tabpfn",
+      "task": "regression",
+      "n": 50,
+      "query_batch": 501,
+      "mean_s": 1.0252311519999977,
+      "p95_s": 1.125912811099988,
+      "min_s": 0.9936560009999766,
+      "max_s": 1.193406187999983,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabpfn",
+      "task": "regression",
+      "n": 100,
+      "query_batch": 501,
+      "mean_s": 1.000150615199999,
+      "p95_s": 1.0388049720999875,
+      "min_s": 0.9785064139999804,
+      "max_s": 1.0484933199999773,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabpfn",
+      "task": "regression",
+      "n": 200,
+      "query_batch": 501,
+      "mean_s": 1.044724758299998,
+      "p95_s": 1.1349315048500186,
+      "min_s": 1.005235650999964,
+      "max_s": 1.2006131030000233,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabpfn",
+      "task": "classification",
+      "n": 50,
+      "query_batch": 501,
+      "mean_s": 0.8783647510000037,
+      "p95_s": 0.9336675586499807,
+      "min_s": 0.8468097810000472,
+      "max_s": 0.9703353419999985,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabpfn",
+      "task": "classification",
+      "n": 100,
+      "query_batch": 501,
+      "mean_s": 0.8611041962000116,
+      "p95_s": 0.899126010300003,
+      "min_s": 0.8265362849999747,
+      "max_s": 0.9094862189999731,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabpfn",
+      "task": "classification",
+      "n": 200,
+      "query_batch": 501,
+      "mean_s": 0.9105970168999932,
+      "p95_s": 0.9999297119500083,
+      "min_s": 0.8729874480000035,
+      "max_s": 1.052109798999993,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "regression",
+      "n": 50,
+      "query_batch": 501,
+      "mean_s": 0.5642719730000294,
+      "p95_s": 0.5900545515000601,
+      "min_s": 0.548614448999956,
+      "max_s": 0.6031636680000929,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "regression",
+      "n": 100,
+      "query_batch": 501,
+      "mean_s": 0.5962277706999999,
+      "p95_s": 0.6788304627500393,
+      "min_s": 0.568139753999958,
+      "max_s": 0.7416285320000497,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "regression",
+      "n": 200,
+      "query_batch": 501,
+      "mean_s": 0.6216516266999861,
+      "p95_s": 0.6539048671000387,
+      "min_s": 0.605887867999968,
+      "max_s": 0.6775983310000129,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "classification",
+      "n": 50,
+      "query_batch": 501,
+      "mean_s": 0.5861631753999973,
+      "p95_s": 0.686746501650009,
+      "min_s": 0.5499318690000337,
+      "max_s": 0.7579793880000807,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "classification",
+      "n": 100,
+      "query_batch": 501,
+      "mean_s": 0.568946487300002,
+      "p95_s": 0.5810649578499465,
+      "min_s": 0.5599862059999623,
+      "max_s": 0.5872410579999041,
+      "n_timed": 10
+    },
+    {
+      "backend": "tabicl",
+      "task": "classification",
+      "n": 200,
+      "query_batch": 501,
+      "mean_s": 0.6205030837999856,
+      "p95_s": 0.6426658722000639,
+      "min_s": 0.6105653409999832,
+      "max_s": 0.6521985660000382,
+      "n_timed": 10
+    }
+  ],
+  "budget_decision": {
+    "worst_mean_seconds_per_pass": 1.044724758299998,
+    "budget_threshold_s": 1.0,
+    "budget_rule_triggered": true,
+    "action": "cut ICJ+ to n<=100 and full CP to 20 test points"
+  }
+}

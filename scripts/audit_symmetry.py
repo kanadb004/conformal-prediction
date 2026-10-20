@@ -85,7 +85,8 @@ def audit_setting(backend, model_version, n_estimators, dataset_name, device):
     rng = np.random.RandomState(0)
 
     results = []
-    baseline_keep = None
+    baseline_keep_fixed = None
+    baseline_keep_default = None
     q = None
     for p in range(N_PERMUTATIONS):
         perm = np.arange(N_CTX) if p == 0 else rng.permutation(N_CTX)
@@ -104,13 +105,28 @@ def audit_setting(backend, model_version, n_estimators, dataset_name, device):
             cal_pred = fixed_algo.fit_predict(ctx_X[cal_n:], ctx_y[cal_n:], cal_X)
             y_idx_cal = class_map.encode(cal_y)
             q = split_quantile(lac_score(cal_pred.proba, y_idx_cal), ALPHA)
-            baseline_keep = lac_set(fixed_base, q)
+            baseline_keep_fixed = lac_set(fixed_base, q)
 
         default_diff = float(np.max(np.abs(pred_default.proba - default_base)))
         fixed_diff = float(np.max(np.abs(pred_fixed.proba - fixed_base)))
-        keep_now = lac_set(pred_fixed.proba, q)
-        flip = float(np.mean(keep_now != baseline_keep))
-        results.append({"perm": p, "default_diff": default_diff, "fixed_diff": fixed_diff, "lac_flip_rate_fixed": flip})
+        # Same calibration quantile q for both pipelines (one fixed threshold
+        # from the fixed-pipeline baseline, per p=0 above): the audit is of
+        # how much each pipeline's own *output* moves against its own
+        # permutation-0 baseline set, not of two independently-recalibrated
+        # procedures.
+        keep_now_default = lac_set(pred_default.proba, q)
+        keep_now_fixed = lac_set(pred_fixed.proba, q)
+        if p == 0:
+            baseline_keep_default = keep_now_default
+        flip_default = float(np.mean(keep_now_default != baseline_keep_default))
+        flip_fixed = float(np.mean(keep_now_fixed != baseline_keep_fixed))
+        results.append({
+            "perm": p,
+            "default_diff": default_diff,
+            "fixed_diff": fixed_diff,
+            "lac_flip_rate_default": flip_default,
+            "lac_flip_rate_fixed": flip_fixed,
+        })
 
     return {
         "dataset": dataset_name,
@@ -119,6 +135,7 @@ def audit_setting(backend, model_version, n_estimators, dataset_name, device):
         "n_estimators": n_estimators or "default",
         "max_default_prob_change": max(r["default_diff"] for r in results),
         "max_fixed_prob_change": max(r["fixed_diff"] for r in results),
+        "max_lac_flip_rate_default": max(r["lac_flip_rate_default"] for r in results),
         "max_lac_flip_rate_fixed": max(r["lac_flip_rate_fixed"] for r in results),
     }
 

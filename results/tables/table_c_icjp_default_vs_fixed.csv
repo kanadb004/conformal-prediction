@@ -1,0 +1,4 @@
+backend,dataset,icjp_coverage_default,icjp_coverage_fixed,icjp_excess_size_default,icjp_excess_size_fixed
+tabpfn,vehicle,0.96,0.96,0.24,0.24
+tabpfn,eucalyptus,0.9,0.9,0.8,0.8
+tabpfn,analcatdata_dmft,0.8,0.78,3.86,3.86
