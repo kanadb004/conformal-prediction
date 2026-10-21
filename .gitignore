@@ -8,8 +8,9 @@ __pycache__/
 
 # Data and model artefacts (re-downloadable / regenerable)
 data/raw/*
-data/processed/*
 !data/**/.gitkeep
+# data/processed/*.npz is tracked: tiny (~570KB total), deterministic cache
+# that lets Colab sessions load datasets without reaching openml.org.
 checkpoints/
 *.ckpt
 *.pt
