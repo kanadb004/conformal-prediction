@@ -385,6 +385,7 @@ def run_main_repeat(
     misses_before = getattr(algo, "cache_misses", 0)
     n_ctx = len(ctx_y)
     y_idx_query = class_map.encode(query_y) if class_map is not None else None
+    largest_class = int(np.unique(ctx_y, return_counts=True)[1].max()) if task == "classification" else 0
 
     for alpha in cfg["alpha_levels"]:
         base = _base_row(meta, dataset, model, task, n, repeat, alpha)
@@ -466,6 +467,10 @@ def run_main_repeat(
                              "missing_class_calls": res.missing_class_calls, "n_passes": res.n_passes, "wall_seconds": wall})
 
             for K in cfg["cv_k_levels"]:
+                if K > largest_class:
+                    # Stratified folds are impossible when no class has K rows
+                    # (LED at n=50). Pre-registered mitigation: run the smaller K only.
+                    continue
                 res, wall = _timed(methods.cv_plus_classification, algo, ctx_X, ctx_y, query_X, alpha, K=K, seed=repeat, class_map=class_map)
                 rows.append({**base, "method": "cv_plus", "score": "lac", "split_ratio": None, "cv_k": K,
                              "coverage": coverage_classification(y_idx_query, res.keep),
