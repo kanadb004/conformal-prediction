@@ -108,6 +108,14 @@ def count_passes_main(task: str, n: int, cfg: dict, include_jackknife: bool) -> 
     n_ratios = len(cfg["split_ratios"])
     n_alphas = len(cfg["alpha_levels"])
     cv_k_levels = cfg["cv_k_levels"]
+    if cfg.get("forward_pass_cache"):
+        # Unique forward passes per repeat: split residual/CQR (and LAC/APS)
+        # share their two calls per ratio, CV+ at K also serves cross-conformal
+        # CQR at the same K, and alpha levels reuse every call.
+        ks = set(cv_k_levels)
+        if task == "regression":
+            ks.add(cfg["cross_cqr_k"])
+        return n_ratios * 2 + sum(ks) + (n if include_jackknife else 0)
     if task == "regression":
         per_alpha = n_ratios * 2  # residual
         per_alpha += n_ratios * 2  # cqr
@@ -122,7 +130,9 @@ def count_passes_main(task: str, n: int, cfg: dict, include_jackknife: bool) -> 
     return per_alpha * n_alphas
 
 
-def count_passes_full_cp(n_classes: int, m_test_points: int, n_alphas: int) -> int:
+def count_passes_full_cp(n_classes: int, m_test_points: int, n_alphas: int, forward_pass_cache: bool = False) -> int:
+    if forward_pass_cache:
+        return m_test_points * n_classes  # the augmented calls are the same for every alpha
     return m_test_points * n_classes * n_alphas
 
 
@@ -146,7 +156,9 @@ def estimate_cell_seconds_per_repeat(
     n_alphas = len(cfg["alpha_levels"])
     if kind == "full_cp":
         n_classes = _n_classes(datasets_cfg, dataset)
-        passes = count_passes_full_cp(n_classes, cfg["full_cp"]["m_test_points"], n_alphas)
+        passes = count_passes_full_cp(
+            n_classes, cfg["full_cp"]["m_test_points"], n_alphas, bool(cfg.get("forward_pass_cache")),
+        )
     else:
         include_jk = n <= cfg["icj_plus_max_n"]
         passes = count_passes_main(task, n, cfg, include_jk)
@@ -325,6 +337,14 @@ def _base_row(meta: dict, dataset: str, model: str, task: str, n: int, repeat: i
     }
 
 
+def _passes_executed(algo, misses_before: int, rows: List[dict]) -> int:
+    """Forward passes actually run for one repeat: the cache misses when the
+    memo is on, otherwise every logical pass."""
+    if getattr(algo, "cache", False):
+        return algo.cache_misses - misses_before
+    return sum(r["n_passes"] for r in rows)
+
+
 def _timed(fn, *args, **kw):
     t0 = time.perf_counter()
     out = fn(*args, **kw)
@@ -343,6 +363,7 @@ def run_main_repeat(
 
     include_jk = n <= cfg["icj_plus_max_n"]
     rows: List[dict] = []
+    misses_before = getattr(algo, "cache_misses", 0)
     n_ctx = len(ctx_y)
     y_idx_query = class_map.encode(query_y) if class_map is not None else None
 
@@ -445,7 +466,11 @@ def run_main_repeat(
                              "missing_class_calls": res.missing_class_calls, "n_passes": res.n_passes,
                              "wall_seconds": wall, "fold_missing_class": len(res.fold_missing_class)})
 
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+    # n_passes stays the logical count; with the cache on, wall_seconds of a
+    # method covers only its cache misses.
+    df["passes_executed"] = _passes_executed(algo, misses_before, rows)
+    return df
 
 
 def run_full_cp_repeat(
@@ -456,6 +481,7 @@ def run_full_cp_repeat(
 
     rows: List[dict] = []
     h4_rows: List[dict] = []
+    misses_before = getattr(algo, "cache_misses", 0)
     y_idx_query = class_map.encode(query_y)
 
     for alpha in cfg["alpha_levels"]:
@@ -476,7 +502,9 @@ def run_full_cp_repeat(
                     "is_true_label": bool(y_idx == y_idx_query[j]),
                 })
 
-    return pd.DataFrame(rows), pd.DataFrame(h4_rows)
+    df = pd.DataFrame(rows)
+    df["passes_executed"] = _passes_executed(algo, misses_before, rows)
+    return df, pd.DataFrame(h4_rows)
 
 
 # ---------------------------------------------------------------------------
@@ -484,8 +512,11 @@ def run_full_cp_repeat(
 # ---------------------------------------------------------------------------
 
 
-def build_algorithm(model: str, task: str, device: str, class_map: Optional[ClassMap] = None, seed: int = 0):
-    kw = {"class_map": class_map, "seed": seed}
+def build_algorithm(
+    model: str, task: str, device: str, class_map: Optional[ClassMap] = None, seed: int = 0,
+    cache: bool = False,
+):
+    kw = {"class_map": class_map, "seed": seed, "cache": cache}
     if model in _TFM_BACKENDS:
         kw["device"] = device
         if model == "tabpfn":
@@ -505,9 +536,13 @@ def run_chunk(
     and the rerun only redoes the missing ones.
     """
     meta = run_meta(device)
-    algo = build_algorithm(spec.model, spec.task, device, class_map=class_map, seed=0)
+    algo = build_algorithm(
+        spec.model, spec.task, device, class_map=class_map, seed=0,
+        cache=bool(cfg.get("forward_pass_cache")),
+    )
 
     for repeat in spec.repeats:
+        algo.clear_cache()  # repeats stay independent and memory stays bounded
         # A fresh, repeat-seeded RNG (not a stream shared across repeats), so
         # a resumed chunk draws the exact same APS randomisation per repeat
         # as an uninterrupted run -- order of execution must not matter.

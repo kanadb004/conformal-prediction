@@ -90,6 +90,16 @@ def canonical_order(X: np.ndarray, y: Optional[np.ndarray] = None) -> np.ndarray
     return np.argsort(keys, kind="stable")
 
 
+def _call_key(ctx_X: np.ndarray, ctx_y: np.ndarray, query_X: np.ndarray) -> bytes:
+    """Digest of the post-canonicalisation inputs of one ``fit_predict`` call."""
+    h = hashlib.sha256()
+    for a in (ctx_X, ctx_y, query_X):
+        a = np.ascontiguousarray(a)
+        h.update(repr((a.shape, a.dtype.str)).encode())
+        h.update(a.tobytes())
+    return h.digest()
+
+
 class Algorithm:
     """Base class for every model backend.
 
@@ -99,6 +109,11 @@ class Algorithm:
     reset before delegating, and nothing else is allowed to skip them when
     ``canonical`` / ``fixed`` are True (the default, "fixed" pipeline used
     everywhere except the symmetry audit's default-pipeline arm).
+
+    With ``cache=True`` a call whose canonicalised inputs were already seen
+    returns the stored ``Prediction`` instead of running the model again.
+    Within one process ``fit_predict`` is deterministic, so a hit equals a
+    recompute; the runner clears the memo at the start of every repeat.
     """
 
     task: str = "regression"
@@ -110,12 +125,21 @@ class Algorithm:
         fixed: bool = True,
         seed: int = 0,
         quantile_levels: Sequence[float] = DEFAULT_QUANTILE_LEVELS,
+        cache: bool = False,
     ) -> None:
         self.class_map = class_map
         self.canonical = canonical
         self.fixed = fixed
         self.seed = seed
         self.quantile_levels = tuple(quantile_levels)
+        self.cache = cache
+        self._memo: Dict[bytes, Prediction] = {}
+        self.cache_hits = 0
+        self.cache_misses = 0
+
+    def clear_cache(self) -> None:
+        """Drop memoised predictions; the hit/miss counters keep counting."""
+        self._memo.clear()
 
     def fit_predict(self, ctx_X, ctx_y, query_X) -> Prediction:
         ctx_X = np.asarray(ctx_X, dtype=np.float64)
@@ -127,12 +151,27 @@ class Algorithm:
             ctx_X = ctx_X[order]
             ctx_y = ctx_y[order]
 
+        if self.cache:
+            key = _call_key(ctx_X, ctx_y, query_X)
+            hit = self._memo.get(key)
+            if hit is not None:
+                self.cache_hits += 1
+                return hit
+
         if self.fixed:
             self._reset_seed()
 
         if self.task == "classification":
-            return self._fit_predict_classification(ctx_X, ctx_y, query_X)
-        return self._fit_predict_regression(ctx_X, ctx_y, query_X)
+            pred = self._fit_predict_classification(ctx_X, ctx_y, query_X)
+        else:
+            pred = self._fit_predict_regression(ctx_X, ctx_y, query_X)
+
+        if self.cache:
+            self.cache_misses += 1
+            # Methods only slice or read a Prediction and never mutate it, so
+            # the same object is handed back on a hit.
+            self._memo[key] = pred
+        return pred
 
     def _reset_seed(self) -> None:
         raise NotImplementedError
