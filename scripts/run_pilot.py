@@ -24,7 +24,10 @@ from tfmcp.data import load_datasets_config, load_openml_dataset
 
 
 def _print_chunk_list(cfg: dict, datasets_cfg: dict, timing_table: dict) -> None:
-    rows = runner.list_chunks(cfg, datasets_cfg, timing_table)
+    if "run_order" in cfg:
+        rows = runner.list_run_order(cfg, datasets_cfg, timing_table)
+    else:
+        rows = runner.list_chunks(cfg, datasets_cfg, timing_table)
     total_minutes = sum(m for _, m in rows)
     for spec, minutes in rows:
         print(f"{spec.id}\t~{minutes:.1f} min")

@@ -250,6 +250,25 @@ def list_chunks(
     return out
 
 
+def list_run_order(
+    cfg: dict, datasets_cfg: dict, timing_table: Dict[tuple, float],
+) -> List[tuple]:
+    """[(ChunkSpec, estimated_minutes), ...] for ``cfg["run_order"]``, in that order."""
+    tasks = task_lookup(datasets_cfg)
+    out = []
+    seen = set()
+    for chunk_id in cfg["run_order"]:
+        if chunk_id in seen:
+            raise ValueError(f"duplicate chunk in run_order: {chunk_id}")
+        seen.add(chunk_id)
+        spec = parse_chunk_id(chunk_id, tasks)
+        seconds_per_repeat = estimate_cell_seconds_per_repeat(
+            spec.dataset, spec.model, spec.task, spec.n, spec.kind, cfg, datasets_cfg, timing_table
+        )
+        out.append((spec, seconds_per_repeat * len(spec.repeats) / 60.0))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Run metadata
 # ---------------------------------------------------------------------------

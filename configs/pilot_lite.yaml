@@ -1,0 +1,88 @@
+# Pilot-lite grid (docs/planning/2026-10-27-pilot-lite-amendment.md): the scale-down of
+# configs/pilot.yaml to <= 3 h of T4 time. Thresholds, H1-H4 and the decision order are
+# unchanged; only the grid is smaller. configs/pilot.yaml stays as the original reference.
+#
+# Dropped vs pilot.yaml: n = 200; ICJ+ at n = 100; TabPFN repeats at n = 50 (20 -> 10);
+# TabICLv2 at n = 100/200 and its full CP; full CP at n = 100 and beyond 3 repeats.
+# forward_pass_cache = true: identical forward passes are computed once per repeat (alpha
+# levels, split residual/CQR, LAC/APS, CV+ K=10 = cross-conformal CQR folds), as the
+# pre-registration already assumes.
+
+models:
+  - tabpfn # TabPFN-3.5, primary
+  - tabicl # TabICLv2, robustness (n = 50 only, see run_order)
+
+alpha_levels: [0.05, 0.10, 0.20]
+
+n_levels: [50, 100]
+
+repeats_by_n:
+  50: 10
+  100: 10
+
+split_ratios: [0.2, 0.3, 0.5]
+
+cv_k_levels: [5, 10]
+cross_cqr_k: 10
+
+# ICJ+ runs only at n = 50.
+icj_plus_max_n: 50
+
+full_cp:
+  n_levels: [50]
+  repeats: 3
+  m_test_points: 20
+
+forward_pass_cache: true
+
+max_test_rows: 500
+
+# Used by runner.list_chunks only; the schedule that matters is run_order below.
+chunk_minutes_budget: 45
+
+datasets_config: configs/datasets.yaml
+timing_table: results/tables/timing.json
+
+# The 36 chunks in run order. Session A = Tiers 1a + 1b, Session B = Tiers 2-4.
+run_order:
+  # Tier 1a: TabPFN n=50 main, repeats 0-5 (feeds H1, H2)
+  - "concrete_compressive_strength|tabpfn|n50|main|r0-5"
+  - "energy_efficiency|tabpfn|n50|main|r0-5"
+  - "airfoil_self_noise|tabpfn|n50|main|r0-5"
+  - "QSAR_fish_toxicity|tabpfn|n50|main|r0-5"
+  - "vehicle|tabpfn|n50|main|r0-5"
+  - "eucalyptus|tabpfn|n50|main|r0-5"
+  - "analcatdata_dmft|tabpfn|n50|main|r0-5"
+  - "LED-display-domain-7digit|tabpfn|n50|main|r0-5"
+  # Tier 1b: TabPFN n=50 main, repeats 5-10
+  - "concrete_compressive_strength|tabpfn|n50|main|r5-10"
+  - "energy_efficiency|tabpfn|n50|main|r5-10"
+  - "airfoil_self_noise|tabpfn|n50|main|r5-10"
+  - "QSAR_fish_toxicity|tabpfn|n50|main|r5-10"
+  - "vehicle|tabpfn|n50|main|r5-10"
+  - "eucalyptus|tabpfn|n50|main|r5-10"
+  - "analcatdata_dmft|tabpfn|n50|main|r5-10"
+  - "LED-display-domain-7digit|tabpfn|n50|main|r5-10"
+  # Tier 2: TabPFN n=100 main, ICJ+ off (H1 n=100 arm, H2)
+  - "concrete_compressive_strength|tabpfn|n100|main|r0-10"
+  - "energy_efficiency|tabpfn|n100|main|r0-10"
+  - "airfoil_self_noise|tabpfn|n100|main|r0-10"
+  - "QSAR_fish_toxicity|tabpfn|n100|main|r0-10"
+  - "vehicle|tabpfn|n100|main|r0-10"
+  - "eucalyptus|tabpfn|n100|main|r0-10"
+  - "analcatdata_dmft|tabpfn|n100|main|r0-10"
+  - "LED-display-domain-7digit|tabpfn|n100|main|r0-10"
+  # Tier 3: TabPFN n=50 full CP, classification only (H4)
+  - "vehicle|tabpfn|n50|full_cp|r0-3"
+  - "eucalyptus|tabpfn|n50|full_cp|r0-3"
+  - "analcatdata_dmft|tabpfn|n50|full_cp|r0-3"
+  - "LED-display-domain-7digit|tabpfn|n50|full_cp|r0-3"
+  # Tier 4: TabICLv2 n=50 main (H1 robustness)
+  - "concrete_compressive_strength|tabicl|n50|main|r0-5"
+  - "energy_efficiency|tabicl|n50|main|r0-5"
+  - "airfoil_self_noise|tabicl|n50|main|r0-5"
+  - "QSAR_fish_toxicity|tabicl|n50|main|r0-5"
+  - "vehicle|tabicl|n50|main|r0-5"
+  - "eucalyptus|tabicl|n50|main|r0-5"
+  - "analcatdata_dmft|tabicl|n50|main|r0-5"
+  - "LED-display-domain-7digit|tabicl|n50|main|r0-5"
