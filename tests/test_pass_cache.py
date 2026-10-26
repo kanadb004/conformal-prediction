@@ -128,3 +128,23 @@ def test_cache_off_by_default_never_memoises():
     algo = RidgeAlgorithm(seed=0)
     assert algo.fit_predict(X, y, Xq) is not algo.fit_predict(X, y, Xq)
     assert (algo.cache_hits, algo.cache_misses) == (0, 0)
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+def test_cv_k_larger_than_every_class_is_skipped():
+    """LED at n=50: 10 classes, ~5 rows each, so stratified K=10 is impossible.
+    The repeat still runs and only K=5 CV+ rows are produced."""
+    n, n_classes = 50, 10
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(n + M_TEST, 3))
+    y = np.arange(n + M_TEST) % n_classes
+    cm = ClassMap(y)
+    algo = LogisticAlgorithm(class_map=cm, seed=0, max_iter=200, cache=True)
+    cfg = _cfg(icj_plus_max_n=0, alpha_levels=[0.10], split_ratios=[0.2])
+    df = runner.run_main_repeat(
+        algo, "classification", X[:n], y[:n], X[n:], y[n:], cfg, n, 0, _meta(), "toy", "logistic",
+        class_map=cm, rng=np.random.default_rng(0),
+    )
+    cv = df[df.method == "cv_plus"]
+    assert sorted(cv.cv_k.unique()) == [5]
+    assert len(cv) == 1
