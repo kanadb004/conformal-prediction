@@ -141,24 +141,39 @@ def wilcoxon_description(R: pd.Series) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def h2_outcome(df_all: pd.DataFrame, slack: float = H2_COVERAGE_SLACK, min_fraction: float = H2_MIN_FRACTION) -> dict:
-    """Mean coverage >= 1 - alpha - slack, per dataset/n/method/alpha. A
-    dataset fails H2 if any of its cells misses the threshold."""
-    failing: List[str] = []
+H2_CELL_COLS = ["model", "n", "alpha"] + _VARIANT_KEY_COLS
+
+
+def h2_outcome(
+    df_all: pd.DataFrame, slack: float = H2_COVERAGE_SLACK, min_fraction: float = H2_MIN_FRACTION,
+    n_resamples: int = 2000, seed: int = 0,
+) -> dict:
+    """Mean coverage >= 1 - alpha - slack, per dataset and per cell, where a
+    cell is one (model, n, alpha, method, score, split_ratio, cv_k). A dataset
+    fails H2 if any of its cells misses the threshold; each failing cell is
+    reported with its mean, bootstrap CI and repeat count."""
+    failing_cells: List[dict] = []
     for dataset, group in df_all.groupby("dataset"):
-        ok = True
-        for (_, alpha), sub in group.groupby(["n", "alpha"]):
+        for key, sub in group.groupby(H2_CELL_COLS, dropna=False):
             cov = sub["coverage"].dropna()
             if cov.empty:
                 continue
-            if cov.mean() < 1 - alpha - slack:
-                ok = False
-        if not ok:
-            failing.append(dataset)
-    datasets = df_all["dataset"].unique()
-    n_datasets = len(datasets)
+            cell = dict(zip(H2_CELL_COLS, key))
+            threshold = 1 - cell["alpha"] - slack
+            if cov.mean() < threshold:
+                res = mean_coverage_with_ci(cov, n_resamples=n_resamples, seed=seed)
+                failing_cells.append({
+                    "dataset": dataset, **cell, "threshold": threshold,
+                    "mean_coverage": res["mean_coverage"], "ci_lo": res["ci_lo"],
+                    "ci_hi": res["ci_hi"], "n_repeats": res["n"],
+                })
+    failing = sorted({c["dataset"] for c in failing_cells})
+    n_datasets = df_all["dataset"].nunique()
     passed = n_datasets > 0 and (n_datasets - len(failing)) / n_datasets >= min_fraction
-    return {"failing_datasets": failing, "n_datasets": n_datasets, "passed": passed}
+    return {
+        "failing_datasets": failing, "failing_cells": failing_cells,
+        "n_datasets": n_datasets, "passed": passed,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -205,6 +220,70 @@ def h1_outcome(
 
     passing_tasks = sorted(t for t, ok in task_pass.items() if ok)
     return {"task_pass": task_pass, "passing_tasks": passing_tasks, "borderline_datasets": sorted(borderline)}
+
+
+# ---------------------------------------------------------------------------
+# H4 (framing only: why naive full CP is inefficient)
+# ---------------------------------------------------------------------------
+
+H4_WRONG_PROBA_THRESHOLD = 0.5
+H4_EXCESS_RATIO_THRESHOLD = 2.0
+
+
+def h4_summary(
+    main_df: pd.DataFrame, full_cp_df: pd.DataFrame, h4_df: pd.DataFrame,
+    model: str = PRIMARY_MODEL, n: int = 50, alpha: float = PRIMARY_ALPHA,
+) -> dict:
+    """Confirmed if the mean planted probability of a *wrong* label is
+    >= 0.5 and full-CP excess set size is >= 2x that of ICJ+.
+
+    Per dataset: the wrong-label probability is the mean over every
+    (test point, wrong planted label, repeat); the excess ratio compares
+    full CP with ICJ+ (both LAC) over the repeats the two share. Full CP is
+    scored on its reduced test set and ICJ+ on the full one, so the ratio is
+    descriptive of the two pipelines, not a paired difference. The overall
+    figures average the per-dataset values, so each dataset counts once.
+    ``planted_proba`` does not depend on alpha, so the h4 rows are read at one
+    alpha only to avoid counting them three times.
+    """
+    h4 = h4_df[(h4_df["model"] == model) & (h4_df["n"] == n) & (h4_df["alpha"] == alpha) & ~h4_df["is_true_label"]]
+    fcp = full_cp_df[
+        (full_cp_df["model"] == model) & (full_cp_df["n"] == n)
+        & (full_cp_df["alpha"] == alpha) & (full_cp_df["score"] == "lac")
+    ]
+    icj = main_df[
+        (main_df["model"] == model) & (main_df["n"] == n) & (main_df["alpha"] == alpha)
+        & (main_df["method"] == "jackknife_plus") & (main_df["score"] == "lac")
+    ]
+
+    rows = []
+    for dataset in sorted(set(fcp["dataset"]) & set(icj["dataset"]) & set(h4["dataset"])):
+        f = fcp[fcp["dataset"] == dataset].set_index("repeat")["mean_excess_size"].astype(float)
+        i = icj[icj["dataset"] == dataset].set_index("repeat")["mean_excess_size"].astype(float)
+        shared = sorted(set(f.index) & set(i.index))
+        if not shared:
+            continue
+        f_mean, i_mean = float(f.loc[shared].mean()), float(i.loc[shared].mean())
+        rows.append({
+            "dataset": dataset,
+            "mean_wrong_proba": float(h4[h4["dataset"] == dataset]["planted_proba"].mean()),
+            "n_wrong_labels": int((h4["dataset"] == dataset).sum()),
+            "full_cp_excess": f_mean, "icjp_excess": i_mean,
+            "excess_ratio": f_mean / i_mean if i_mean > 0 else float("inf"),
+            "n_shared_repeats": len(shared),
+        })
+
+    if not rows:
+        return {"per_dataset": [], "mean_wrong_proba": None, "excess_ratio": None, "confirmed": None}
+    wrong = float(np.mean([r["mean_wrong_proba"] for r in rows]))
+    full_excess = float(np.mean([r["full_cp_excess"] for r in rows]))
+    icjp_excess = float(np.mean([r["icjp_excess"] for r in rows]))
+    ratio = full_excess / icjp_excess if icjp_excess > 0 else float("inf")
+    return {
+        "per_dataset": rows, "mean_wrong_proba": wrong,
+        "full_cp_excess": full_excess, "icjp_excess": icjp_excess, "excess_ratio": ratio,
+        "confirmed": bool(wrong >= H4_WRONG_PROBA_THRESHOLD and ratio >= H4_EXCESS_RATIO_THRESHOLD),
+    }
 
 
 # ---------------------------------------------------------------------------
